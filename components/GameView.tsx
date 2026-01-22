@@ -18,9 +18,8 @@ interface GameViewProps {
 
 const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const requestRef = useRef<number>();
+  const requestRef = useRef<number>(undefined);
   
-  // Game State Refs (to avoid closures in loop)
   const playerRef = useRef<Player>({
     pos: { x: window.innerWidth / 2, y: window.innerHeight / 2 },
     angle: 0,
@@ -45,7 +44,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
   const lastSpawnRef = useRef(0);
   const shakeRef = useRef(0);
 
-  // Setup/Reset
   useEffect(() => {
     if (isActive) {
       playerRef.current = {
@@ -70,24 +68,24 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
 
   const spawnZombie = useCallback(() => {
     const side = Math.floor(Math.random() * 4);
-    let x, y;
+    let x = 0, y = 0;
     const padding = 100;
     
-    if (side === 0) { // Top
+    if (side === 0) {
       x = Math.random() * window.innerWidth;
       y = -padding;
-    } else if (side === 1) { // Right
+    } else if (side === 1) {
       x = window.innerWidth + padding;
       y = Math.random() * window.innerHeight;
-    } else if (side === 2) { // Bottom
+    } else if (side === 2) {
       x = Math.random() * window.innerWidth;
       y = window.innerHeight + padding;
-    } else { // Left
+    } else {
       x = -padding;
       y = Math.random() * window.innerHeight;
     }
 
-    const timeFactor = Math.min(1, (performance.now() - startTimeRef.current) / 120000); // 2 mins to max difficulty
+    const timeFactor = Math.min(1, (performance.now() - startTimeRef.current) / 120000);
     const speed = 1.5 + (timeFactor * 2.5);
 
     zombiesRef.current.push({
@@ -148,19 +146,18 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
     audioService.playReload();
   };
 
-  const update = (dt: number) => {
+  const update = () => {
     if (!isActive) return;
 
     const p = playerRef.current;
     const now = performance.now();
 
-    // 1. Movement
     let dx = 0;
     let dy = 0;
-    if (keysRef.current['w'] || keysRef.current['ArrowUp']) dy -= 1;
-    if (keysRef.current['s'] || keysRef.current['ArrowDown']) dy += 1;
-    if (keysRef.current['a'] || keysRef.current['ArrowLeft']) dx -= 1;
-    if (keysRef.current['d'] || keysRef.current['ArrowRight']) dx += 1;
+    if (keysRef.current['w']) dy -= 1;
+    if (keysRef.current['s']) dy += 1;
+    if (keysRef.current['a']) dx -= 1;
+    if (keysRef.current['d']) dx += 1;
 
     if (dx !== 0 || dy !== 0) {
       const length = Math.sqrt(dx * dx + dy * dy);
@@ -168,18 +165,14 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       p.pos.y += (dy / length) * PLAYER_SPEED;
     }
 
-    // Bounds
     p.pos.x = Math.max(PLAYER_RADIUS, Math.min(window.innerWidth - PLAYER_RADIUS, p.pos.x));
     p.pos.y = Math.max(PLAYER_RADIUS, Math.min(window.innerHeight - PLAYER_RADIUS, p.pos.y));
 
-    // 2. Aiming
     p.angle = Math.atan2(mouseRef.current.y - p.pos.y, mouseRef.current.x - p.pos.x);
 
-    // 3. Shooting
     if (isMouseDownRef.current) shoot();
     if (keysRef.current['r']) reload();
 
-    // 4. Reload Logic
     if (p.isReloading) {
       if (now - p.reloadTimer >= RELOAD_TIME) {
         p.ammo = MAGAZINE_SIZE;
@@ -187,7 +180,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       }
     }
 
-    // 5. Spawn Zombies
     const timeFactor = Math.min(1, (now - startTimeRef.current) / 120000);
     const spawnInterval = ZOMBIE_SPAWN_INTERVAL_MAX - (timeFactor * (ZOMBIE_SPAWN_INTERVAL_MAX - ZOMBIE_SPAWN_INTERVAL_MIN));
     if (now - lastSpawnRef.current > spawnInterval) {
@@ -195,21 +187,17 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       lastSpawnRef.current = now;
     }
 
-    // 6. Update Entities
-    // Bullets
     bulletsRef.current = bulletsRef.current.filter(b => {
       b.pos.x += b.vel.x;
       b.pos.y += b.vel.y;
       return b.pos.x > -50 && b.pos.x < window.innerWidth + 50 && b.pos.y > -50 && b.pos.y < window.innerHeight + 50;
     });
 
-    // Zombies
     zombiesRef.current.forEach(z => {
       const angle = Math.atan2(p.pos.y - z.pos.y, p.pos.x - z.pos.x);
       z.pos.x += Math.cos(angle) * z.speed;
       z.pos.y += Math.sin(angle) * z.speed;
 
-      // Player collision
       const dist = Math.sqrt(Math.pow(p.pos.x - z.pos.x, 2) + Math.pow(p.pos.y - z.pos.y, 2));
       if (dist < PLAYER_RADIUS + z.radius) {
         p.hp -= ZOMBIE_DAMAGE;
@@ -219,7 +207,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       }
     });
 
-    // Bullet-Zombie Collision
     bulletsRef.current = bulletsRef.current.filter(b => {
       let hit = false;
       zombiesRef.current = zombiesRef.current.filter(z => {
@@ -240,7 +227,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       return !hit;
     });
 
-    // Particles
     particlesRef.current = particlesRef.current.filter(part => {
       part.pos.x += part.vel.x;
       part.pos.y += part.vel.y;
@@ -248,7 +234,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       return part.life > 0;
     });
 
-    // Shake decay
     if (shakeRef.current > 0) shakeRef.current *= 0.9;
   };
 
@@ -256,12 +241,10 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
     
     ctx.save();
-    // Screen Shake
     if (shakeRef.current > 0.1) {
       ctx.translate((Math.random() - 0.5) * shakeRef.current, (Math.random() - 0.5) * shakeRef.current);
     }
 
-    // Particles
     particlesRef.current.forEach(p => {
       ctx.globalAlpha = p.life;
       ctx.fillStyle = p.color;
@@ -271,7 +254,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
     });
     ctx.globalAlpha = 1;
 
-    // Bullets
     ctx.fillStyle = '#fde047';
     bulletsRef.current.forEach(b => {
       ctx.beginPath();
@@ -279,14 +261,11 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       ctx.fill();
     });
 
-    // Zombies
     zombiesRef.current.forEach(z => {
       ctx.fillStyle = COLORS.ZOMBIE;
       ctx.beginPath();
       ctx.arc(z.pos.x, z.pos.y, z.radius, 0, Math.PI * 2);
       ctx.fill();
-
-      // Zombie details
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.beginPath();
       ctx.arc(z.pos.x - 5, z.pos.y - 5, 2, 0, Math.PI * 2);
@@ -294,31 +273,25 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
       ctx.fill();
     });
 
-    // Player
     const p = playerRef.current;
     ctx.save();
     ctx.translate(p.pos.x, p.pos.y);
     ctx.rotate(p.angle);
-    
-    // Body
     ctx.fillStyle = COLORS.PLAYER;
     ctx.beginPath();
     ctx.arc(0, 0, PLAYER_RADIUS, 0, Math.PI * 2);
     ctx.fill();
-
-    // Gun
     ctx.fillStyle = '#334155';
     ctx.fillRect(PLAYER_RADIUS - 5, -4, 20, 8);
-    
     ctx.restore();
 
     ctx.restore();
   };
 
-  const loop = (time: number) => {
+  const loop = () => {
     const ctx = canvasRef.current?.getContext('2d');
     if (ctx) {
-      update(16); // Assuming 60fps for simplicity
+      update();
       draw(ctx);
     }
     requestRef.current = requestAnimationFrame(loop);
@@ -326,10 +299,11 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
 
   useEffect(() => {
     requestRef.current = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(requestRef.current!);
+    return () => {
+      if (requestRef.current) cancelAnimationFrame(requestRef.current);
+    };
   }, [isActive]);
 
-  // Input Listeners
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = true; };
     const handleKeyUp = (e: KeyboardEvent) => { keysRef.current[e.key.toLowerCase()] = false; };
@@ -361,7 +335,6 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
     };
   }, []);
 
-  // UI State for HUD (we read from refs in a separate interval to keep HUD decoupled from game loop performance)
   const [hud, setHud] = useState({ hp: 100, ammo: 12, score: 0, reloading: false, time: 0 });
   useEffect(() => {
     const int = setInterval(() => {
@@ -379,11 +352,8 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
   return (
     <div className="relative w-full h-full">
       <canvas ref={canvasRef} className="absolute inset-0" />
-      
-      {/* HUD Layer */}
       <div className="absolute top-0 left-0 w-full p-6 flex justify-between items-start pointer-events-none select-none">
         <div className="flex flex-col gap-2">
-          {/* HP Bar */}
           <div className="w-64 h-6 bg-gray-900 border-2 border-gray-700 rounded-full overflow-hidden shadow-lg">
             <div 
               className={`h-full transition-all duration-300 ${hud.hp < 30 ? 'bg-red-600' : 'bg-green-500'}`}
@@ -394,13 +364,11 @@ const GameView: React.FC<GameViewProps> = ({ isActive, onGameOver }) => {
             HP: {Math.ceil(hud.hp)}
           </div>
         </div>
-
         <div className="text-right flex flex-col items-end gap-1">
           <div className="text-4xl font-black italic text-white drop-shadow-md">SCORE: {hud.score.toLocaleString()}</div>
           <div className="text-xl font-mono text-gray-400">T+{Math.floor(hud.time / 1000)}s</div>
         </div>
       </div>
-
       <div className="absolute bottom-6 right-6 text-right pointer-events-none select-none">
         <div className="flex items-baseline gap-2">
           <span className={`text-6xl font-black ${hud.ammo === 0 ? 'text-red-500 animate-pulse' : 'text-white'}`}>
