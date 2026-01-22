@@ -3,6 +3,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { GameState } from './types';
 import GameView from './components/GameView';
 import { audioService } from './services/audioService';
+import './index.css';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>(GameState.START);
